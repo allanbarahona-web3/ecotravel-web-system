@@ -3,6 +3,73 @@ const closing = document.querySelector('#closing');
 const brand = document.querySelector('#brand');
 const replay = document.querySelector('#replay');
 const sound = document.querySelector('#sound');
+const languageSelector = document.querySelector('#language');
+const translations = {
+  es: {
+    languageLabel: 'Idioma / Language',
+    videoFallback: 'Tu navegador no puede reproducir el video.',
+    videoLabel: 'Presentación de Eco Travel R&J: una mariposa recorre un bosque, un río y la costa de Costa Rica',
+    sound: 'Activar sonido',
+    headline: 'Estamos preparando algo especial para vos.',
+    prompt: '¿Querés reservar o recibir más información?',
+    contact: 'Contáctanos',
+    contactLabel: 'Contáctanos por WhatsApp',
+    socialLabel: 'Redes sociales',
+    unavailable: 'no disponible',
+    replay: 'Volver a ver',
+    playSound: 'Ver el video con sonido',
+    credit: 'Diseñado por',
+    title: 'Eco Travel R&J | Próximamente',
+    description: 'Eco Travel R&J. Pronto, una nueva manera de descubrir Costa Rica.',
+    whatsapp: 'Hola, Eco Travel. Vengo de su página web. Me gustaría recibir información para reservar un viaje. ¡Gracias!'
+  },
+  en: {
+    languageLabel: 'Idioma / Language',
+    videoFallback: 'Your browser cannot play this video.',
+    videoLabel: 'Eco Travel R&J presentation: a butterfly travels through a forest, a river and the coast of Costa Rica',
+    sound: 'Turn on sound',
+    headline: 'We are preparing something special for you.',
+    prompt: 'Would you like to book a trip or learn more?',
+    contact: 'Contact us',
+    contactLabel: 'Contact us on WhatsApp',
+    socialLabel: 'Social media',
+    unavailable: 'unavailable',
+    replay: 'Watch again',
+    playSound: 'Watch the video with sound',
+    credit: 'Designed by',
+    title: 'Eco Travel R&J | Coming soon',
+    description: 'Eco Travel R&J. A new way to discover Costa Rica is coming soon.',
+    whatsapp: 'Hello, Eco Travel. I found you on your website and would like information about booking a trip. Thank you!'
+  }
+};
+let language = 'es';
+let initialReplay = false;
+
+function updateLanguage() {
+  const text = translations[language];
+  document.documentElement.lang = language === 'es' ? 'es-CR' : 'en';
+  document.querySelectorAll('[data-i18n]').forEach(element => {
+    element.textContent = text[element.dataset.i18n];
+  });
+  document.title = text.title;
+  document.querySelector('meta[name="description"]').content = text.description;
+  film.setAttribute('aria-label', text.videoLabel);
+  document.querySelector('.social').setAttribute('aria-label', text.socialLabel);
+  document.querySelectorAll('a[href^="https://wa.me/"]').forEach(link => {
+    link.href = `https://wa.me/50685052345?text=${encodeURIComponent(text.whatsapp)}`;
+    link.setAttribute('aria-label', text.contactLabel);
+  });
+  document.querySelectorAll('.social button:disabled').forEach(button => {
+    const name = button.dataset.network;
+    button.setAttribute('aria-label', `${name} (${text.unavailable})`);
+  });
+  replay.textContent = initialReplay ? text.playSound : text.replay;
+}
+
+languageSelector.addEventListener('change', () => {
+  language = languageSelector.value;
+  updateLanguage();
+});
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const saveData = navigator.connection?.saveData === true;
 const MARK_REVEAL_SECONDS = 8.85;
@@ -43,7 +110,8 @@ function showClosing(initial = false) {
   film.controls = false;
   syncVideoBrand();
   syncSound();
-  replay.textContent = initial ? 'Ver el video con sonido' : 'Volver a ver';
+  initialReplay = initial;
+  replay.textContent = initial ? translations[language].playSound : translations[language].replay;
   if (transferFocus) replay.focus({preventScroll:true});
 }
 film.addEventListener('timeupdate',syncVideoBrand);
