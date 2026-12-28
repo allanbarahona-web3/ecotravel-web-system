@@ -125,3 +125,8 @@ body{--credit-height:calc(5.25rem + env(safe-area-inset-bottom,0px))}
  .site-footer .credit{grid-column:1/-1;grid-row:2}
  .language-selector{grid-column:1/-1;grid-row:3;justify-self:center}
 }
+
+.quote-qr{display:grid;justify-items:center;gap:.35rem;width:max-content;margin:1rem auto 0;color:white;font-size:.8rem;font-weight:650;text-decoration:none}
+.quote-qr img{display:block;width:108px;height:108px;border-radius:.5rem;background:white}
+.quote-qr:focus-visible{outline:2px solid var(--sun);outline-offset:4px}
+@media(max-width:640px){.quote-qr img{width:94px;height:94px}}

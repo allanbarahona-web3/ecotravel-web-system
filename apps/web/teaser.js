@@ -13,6 +13,10 @@ const translations = {
     headline: 'Estamos preparando algo especial para vos.',
     prompt: '¿Querés reservar o recibir más información?',
     contact: 'Contáctanos',
+    quoteButton: 'Solicitar cotización',
+    quoteQr: 'Escaneá para cotizar',
+    quoteQrLabel: 'Abrir el formulario para solicitar una cotización',
+    quoteQrAlt: 'Código QR para solicitar una cotización de viaje con Eco Travel',
     contactLabel: 'Contáctanos por WhatsApp',
     socialLabel: 'Redes sociales',
     unavailable: 'no disponible',
@@ -31,6 +35,10 @@ const translations = {
     headline: 'We are preparing something special for you.',
     prompt: 'Would you like to book a trip or learn more?',
     contact: 'Contact us',
+    quoteButton: 'Request a quote',
+    quoteQr: 'Scan for a quote',
+    quoteQrLabel: 'Open the travel quote form',
+    quoteQrAlt: 'QR code to request a travel quote from Eco Travel',
     contactLabel: 'Contact us on WhatsApp',
     socialLabel: 'Social media',
     unavailable: 'unavailable',
@@ -54,6 +62,8 @@ function updateLanguage() {
   document.title = text.title;
   document.querySelector('meta[name="description"]').content = text.description;
   film.setAttribute('aria-label', text.videoLabel);
+  document.querySelector('.quote-qr').setAttribute('aria-label', text.quoteQrLabel);
+  document.querySelector('.quote-qr img').alt = text.quoteQrAlt;
   document.querySelector('.social').setAttribute('aria-label', text.socialLabel);
   document.querySelectorAll('a[href^="https://wa.me/"]').forEach(link => {
     link.href = `https://wa.me/50685052345?text=${encodeURIComponent(text.whatsapp)}`;
