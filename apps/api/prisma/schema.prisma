@@ -1,0 +1,308 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CompanyStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PasswordCredentialStatus {
+  ACTIVE
+  DISABLED
+}
+
+// NONE is for actions without record-level scope; scopes are not a hierarchy.
+enum PermissionScope {
+  NONE
+  OWN
+  ASSIGNED
+  BRANCH
+  ALL
+}
+
+enum PlatformPrivilege {
+  SUPER_ADMIN
+}
+
+enum AuditOutcome {
+  SUCCESS
+  DENIED
+  FAILED
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Company {
+  id                  String        @id @default(uuid()) @db.Uuid
+  // ECO-004 must add a CHECK that singletonKey = 1; uniqueness alone is insufficient.
+  singletonKey        Int           @unique @default(1)
+  commercialName      String
+  legalName           String?
+  legalIdentification String?
+  status              CompanyStatus @default(ACTIVE)
+  locale              String
+  timezone            String
+  defaultCurrency     String        @db.VarChar(3)
+  createdAt           DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @db.Timestamptz(3)
+}
+
+model Branch {
+  id                  String           @id @default(uuid()) @db.Uuid
+  name                String
+  internalCode        String?          @unique
+  isActive            Boolean          @default(true)
+  // ECO-004 must add a partial unique index to allow at most one main branch.
+  isMain              Boolean          @default(false)
+  createdAt           DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime         @updatedAt @db.Timestamptz(3)
+  employeeAssignments EmployeeBranch[]
+  roleAssignments     UserRoleBranch[]
+  auditLogs           AuditLog[]
+}
+
+model User {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  // ECO-004 must enforce the chosen normalized-email policy in PostgreSQL.
+  email              String                   @unique
+  status             UserStatus               @default(ACTIVE)
+  createdAt          DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime                 @updatedAt @db.Timestamptz(3)
+  passwordCredential PasswordCredential?
+  employee           Employee?
+  roleAssignments    UserRole[]               @relation("AssignedUserRoles")
+  grantedUserRoles   UserRole[]               @relation("UserRoleGrantor")
+  platformPrivileges PlatformRoleAssignment[] @relation("PlatformPrivilegeSubject")
+  grantedPrivileges  PlatformRoleAssignment[] @relation("PlatformPrivilegeGrantor")
+  sessions           Session[]
+  auditLogs          AuditLog[]
+  notifications      Notification[]
+}
+
+model PasswordCredential {
+  userId            String                   @id @db.Uuid
+  user              User                     @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  passwordHash      String
+  status            PasswordCredentialStatus @default(ACTIVE)
+  passwordChangedAt DateTime                 @default(now()) @db.Timestamptz(3)
+  createdAt         DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                 @updatedAt @db.Timestamptz(3)
+}
+
+model Employee {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String?          @unique @db.Uuid
+  user        User?            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  displayName String
+  status      EmployeeStatus   @default(ACTIVE)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+  branches    EmployeeBranch[]
+}
+
+// Employment assignments do not grant authorization to branch records.
+model EmployeeBranch {
+  employeeId String   @db.Uuid
+  branchId   String   @db.Uuid
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  branch     Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  // ECO-004 must add a partial unique index for one primary branch per employee.
+  isPrimary  Boolean  @default(false)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@id([employeeId, branchId])
+  @@index([branchId])
+}
+
+// Display names are configurable and must never determine authorization.
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  // ECO-004 must enforce the approved normalized-name uniqueness policy.
+  displayName String
+  description String?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+  permissions RolePermission[]
+  users       UserRole[]
+}
+
+// The application-controlled catalog is authoritative for executable capabilities.
+model Permission {
+  id              String            @id @default(uuid()) @db.Uuid
+  key             String            @unique
+  moduleKey       String
+  displayName     String
+  description     String?
+  // ECO-004 and the backend must prevent unsupported scopes and unsafe catalog changes.
+  supportedScopes PermissionScope[]
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+  roles           RolePermission[]
+
+  @@index([moduleKey])
+}
+
+model RolePermission {
+  roleId       String          @db.Uuid
+  permissionId String          @db.Uuid
+  scope        PermissionScope
+  role         Role            @relation(fields: [roleId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  permission   Permission      @relation(fields: [permissionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@id([roleId, permissionId, scope])
+  @@index([permissionId])
+}
+
+model UserRole {
+  id              String           @id @default(uuid()) @db.Uuid
+  userId          String           @db.Uuid
+  roleId          String           @db.Uuid
+  grantedByUserId String?          @db.Uuid
+  user            User             @relation("AssignedUserRoles", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  role            Role             @relation(fields: [roleId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  grantedBy       User?            @relation("UserRoleGrantor", fields: [grantedByUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  assignedAt      DateTime         @default(now()) @db.Timestamptz(3)
+  revokedAt       DateTime?        @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+  branches        UserRoleBranch[]
+
+  // ECO-004 must enforce unique active (userId, roleId) when revokedAt IS NULL.
+  @@index([userId, revokedAt])
+  @@index([roleId])
+  @@index([grantedByUserId])
+}
+
+// Branch grants are tied to a role assignment, not employment assignments.
+model UserRoleBranch {
+  userRoleId String   @db.Uuid
+  branchId   String   @db.Uuid
+  userRole   UserRole @relation(fields: [userRoleId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  branch     Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  assignedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([userRoleId, branchId])
+  @@index([branchId])
+}
+
+// Platform privileges are independent from editable business roles.
+model PlatformRoleAssignment {
+  id              String            @id @default(uuid()) @db.Uuid
+  userId          String            @db.Uuid
+  privilege       PlatformPrivilege
+  grantedByUserId String?           @db.Uuid
+  user            User              @relation("PlatformPrivilegeSubject", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  grantedBy       User?             @relation("PlatformPrivilegeGrantor", fields: [grantedByUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  assignedAt      DateTime          @default(now()) @db.Timestamptz(3)
+  revokedAt       DateTime?         @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+
+  // ECO-004 must enforce unique active (userId, privilege) when revokedAt IS NULL.
+  @@index([userId, revokedAt])
+  @@index([grantedByUserId])
+}
+
+// Store only one-way token hashes; never persist plaintext tokens or permission snapshots.
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  user             User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tokenHash        String    @unique
+  csrfTokenHash    String
+  rememberMe       Boolean   @default(false)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt        DateTime  @db.Timestamptz(3)
+  revokedAt        DateTime? @db.Timestamptz(3)
+  revocationReason String?
+  lastActivityAt   DateTime? @db.Timestamptz(3)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([expiresAt])
+}
+
+// Metadata must be sanitized and must not contain secrets or unnecessary sensitive data.
+model AuditLog {
+  id            String       @id @default(uuid()) @db.Uuid
+  actorId       String?      @db.Uuid
+  actor         User?        @relation(fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  action        String
+  targetType    String
+  targetId      String?
+  outcome       AuditOutcome
+  correlationId String?
+  branchId      String?      @db.Uuid
+  branch        Branch?      @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  metadata      Json?        @db.JsonB
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt, id])
+  @@index([actorId, createdAt, id])
+  @@index([targetType, targetId, createdAt, id])
+  @@index([branchId])
+}
+
+// Write atomically with the business transaction; payload and failure code must be safe.
+model OutboxEvent {
+  id             String         @id @default(uuid()) @db.Uuid
+  eventType      String
+  schemaVersion  Int
+  originType     String
+  originId       String
+  payload        Json           @db.JsonB
+  idempotencyKey String         @unique
+  status         OutboxStatus   @default(PENDING)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  availableAt    DateTime       @default(now()) @db.Timestamptz(3)
+  attempts       Int            @default(0)
+  completedAt    DateTime?      @db.Timestamptz(3)
+  lastErrorCode  String?
+  leaseToken     String?        @db.Uuid
+  leaseExpiresAt DateTime?      @db.Timestamptz(3)
+  notifications  Notification[]
+
+  @@index([status, availableAt])
+}
+
+// Recipient authorization must be checked again when an internal link is opened.
+model Notification {
+  id            String       @id @default(uuid()) @db.Uuid
+  recipientId   String       @db.Uuid
+  recipient     User         @relation(fields: [recipientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  sourceEventId String?      @db.Uuid
+  // Deleting an event retains notifications but removes their source and deduplication key.
+  sourceEvent   OutboxEvent? @relation(fields: [sourceEventId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  type          String
+  title         String
+  message       String
+  internalLink  String?
+  metadata      Json?        @db.JsonB
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  readAt        DateTime?    @db.Timestamptz(3)
+
+  @@unique([recipientId, sourceEventId, type])
+  @@index([recipientId, createdAt, id])
+  @@index([sourceEventId])
+}

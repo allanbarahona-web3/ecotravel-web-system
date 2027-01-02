@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!/apps/api/.env.example
+!/apps/api/.env.qa.example
+!/apps/api/.env.main.example
+.neon/
+
+# Only the root README is shared; local instructions and other Markdown stay local.
+*.md
+!/README.md
+.next/
+*.tsbuildinfo

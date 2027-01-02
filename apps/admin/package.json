@@ -1,0 +1,8 @@
+{
+  "name": "@ecotravel/admin",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": { "dev": "next dev --port 3000", "build": "next build", "start": "next start --port 3000" },
+  "dependencies": { "next": "16.4.5", "react": "19.2.8", "react-dom": "19.2.8" },
+  "devDependencies": { "@types/node": "^22.0.0", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0", "typescript": "^5.0.0" }
+}
